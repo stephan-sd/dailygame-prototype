@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>DAILYGAME — Climb Prototype v12</title>
+<style>
+:root{
+  --bg-deep:#141210; --bg-screen:#1E1B17; --tile-done:#26221D;
+  --gold:#F2C14E; --gold-dim:rgba(242,193,78,.15); --gold-bd:rgba(242,193,78,.4);
+  --green:#1D9E75; --blue:#378ADD; --black-tile:#3A342C;
+  --ok:#1D9E75; --ok-g:#5DCAA5; --bad:#7A2E2E; --bad-g:#F09595;
+  --t-hi:rgba(255,255,255,.95); --t-mid:rgba(255,255,255,.7); --t-low:rgba(255,255,255,.45); --t-faint:rgba(255,255,255,.35);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:var(--bg-deep);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:var(--t-hi);display:flex;justify-content:center;overflow:hidden}
+#app{width:100%;max-width:480px;height:100dvh;background:var(--bg-screen);display:flex;flex-direction:column;position:relative;overflow:hidden}
+.screen{position:absolute;inset:0;display:none;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+.screen.show{display:flex}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+.num{font-variant-numeric:tabular-nums}
+
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,.06);flex-shrink:0}
+.tb-l{font-size:12px;color:var(--t-low);letter-spacing:.08em;text-transform:uppercase}
+.tb-r{display:flex;align-items:baseline;gap:12px}
+.tb-pos{font-size:13px;color:var(--t-mid);font-weight:600}
+.tb-pos .hash{color:var(--t-faint);font-weight:400}
+.tb-score{font-size:20px;font-weight:600;color:var(--gold)}
+.mute-btn{position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:14px;font-size:11px;color:var(--t-faint);letter-spacing:.06em;padding:6px 10px;border:1px solid rgba(255,255,255,.12);border-radius:14px;z-index:60}
+
+/* landing */
+#landing{align-items:center;justify-content:center;gap:16px;padding:24px}
+.logo-tile{width:76px;height:76px;border:3px solid var(--gold);border-radius:16px;display:flex;align-items:center;justify-content:center;transform:rotate(-3deg);font-size:38px;font-weight:600;color:var(--gold)}
+.land-date{font-size:23px;font-weight:600}
+.land-tag{font-size:13px;color:var(--t-low);text-align:center;line-height:1.6}
+.live-line{font-size:12px;color:var(--t-mid)}
+.live-line b{color:var(--gold)}
+.streak-pill{display:flex;align-items:center;gap:6px;background:var(--gold-dim);border:1px solid var(--gold-bd);border-radius:20px;padding:6px 16px;font-size:13px;color:var(--gold)}
+.play-btn{background:var(--gold);color:var(--bg-screen);font-size:16px;font-weight:600;border-radius:14px;padding:16px 52px;margin-top:10px;transition:transform .1s}
+.play-btn:active{transform:scale(.96)}
+.proto-note{font-size:10px;color:var(--t-faint);text-align:center;position:absolute;bottom:calc(env(safe-area-inset-bottom) + 12px);left:0;right:0;padding:0 30px;line-height:1.5}
+
+/* board */
+#board-wrap{flex:1;padding:12px 14px;display:flex;flex-direction:column;min-height:0}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(5,1fr);gap:8px;flex:1;min-height:0}
+.tile{border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;position:relative;transition:transform .12s;opacity:0}
+.tile.deal-anim{animation:dealin .4s cubic-bezier(.2,.8,.3,1.1) forwards}
+@keyframes dealin{from{opacity:0;transform:translateY(-26px) rotate(-5deg) scale(.85)}to{opacity:1;transform:none}}
+.tile:active:not(.done):not(.locked){transform:scale(.95)}
+.tile.t100{background:var(--green)}
+.tile.t250{background:var(--blue)}
+.tile.t500{background:var(--black-tile);border:1px solid var(--gold-bd)}
+.tile .pts{font-size:17px;font-weight:600}
+.tile .cat{font-size:10px;color:rgba(255,255,255,.75)}
+.tile.done{background:var(--tile-done);border:none;pointer-events:none}
+.tile.done .pts,.tile.done .cat{opacity:.22}
+.tile .stamp{position:absolute;font-size:24px;font-weight:700}
+.tile .flame{position:absolute;top:4px;right:6px;font-size:11px}
+.stamp.ok{color:var(--ok-g)}.stamp.x{color:var(--bad-g)}
+.tile.locked{filter:saturate(.35);opacity:.5;pointer-events:none}
+.legend{font-size:9.5px;color:var(--t-faint);text-align:center;padding:8px 0 4px;flex-shrink:0}
+
+/* multiplier */
+#mult{align-items:center;justify-content:center;gap:14px;background:#0c0a08}
+.mult-burst{width:150px;height:150px;border-radius:50%;background:var(--gold);display:flex;align-items:center;justify-content:center;transform:rotate(-4deg) scale(0);font-size:52px;font-weight:700;color:var(--bg-screen)}
+.mult-burst.pop{animation:burst .45s cubic-bezier(.2,.9,.3,1.3) forwards}
+@keyframes burst{from{transform:rotate(-4deg) scale(0)}to{transform:rotate(-4deg) scale(1)}}
+.mult-label{font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--t-mid)}
+.mult-sub{font-size:12px;color:var(--t-low);text-align:center;padding:0 40px;line-height:1.6}
+
+/* question — full width now */
+.q-main{flex:1;padding:16px 18px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.timer-track{height:6px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;margin-bottom:14px;flex-shrink:0}
+.timer-fill{height:100%;background:var(--gold);width:100%;border-radius:3px}
+.q-cat{display:inline-flex;align-self:flex-start;color:#fff;font-size:10px;letter-spacing:.1em;text-transform:uppercase;padding:4px 12px;border-radius:5px;margin-bottom:12px;font-weight:600}
+.q-text{font-size:18px;font-weight:600;line-height:1.42;margin-bottom:18px}
+.answers{display:flex;flex-direction:column;gap:10px}
+.ans{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:14px 16px;font-size:15px;color:var(--t-hi);text-align:left;transition:transform .08s,background .15s}
+.ans:active{transform:translateY(2px)}
+.ans.correct{background:var(--ok);border-color:var(--ok-g)}
+.ans.wrong{background:var(--bad);border-color:var(--bad-g);animation:shake .3s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.ans .math{font-size:11px;opacity:.85;display:block;margin-top:3px}
+.vignette{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .5s;box-shadow:inset 0 0 90px rgba(200,60,30,.45)}
+.vignette.hot{opacity:1}
+.stake-bar{margin:0 18px 12px;background:var(--gold-dim);border:1px solid var(--gold-bd);border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0;transition:background .5s,border-color .5s}
+.stake-bar .sl{font-size:11px;color:var(--gold);letter-spacing:.1em;text-transform:uppercase;font-weight:600}
+.stake-bar .sv{font-size:14px;color:var(--gold);font-weight:600}
+.stake-bar.won{background:rgba(93,202,165,.12);border-color:rgba(93,202,165,.45)}
+.stake-bar.won .sl,.stake-bar.won .sv{color:var(--ok-g)}
+.stake-bar.lost{background:rgba(240,149,149,.1);border-color:rgba(240,149,149,.4)}
+.stake-bar.lost .sl,.stake-bar.lost .sv{color:var(--bad-g)}
+.coin{position:absolute;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#FFE9A8,#F2C14E 55%,#B8860B);border:1px solid #8a6914;z-index:40;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.45)}
+.q-veil{opacity:0;transition:opacity .45s}
+.q-veil.in{opacity:1}
+.stake-bar.pulse{animation:stakepulse .18s}
+@keyframes stakepulse{50%{transform:scale(1.05)}}
+.closer-badge{display:inline-flex;align-self:flex-start;background:var(--gold);color:var(--bg-screen);font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:4px 12px;border-radius:5px;margin-bottom:12px;font-weight:700}
+
+/* ===== THE CLIMB ===== */
+#climb{background:#12100D;overflow:hidden;transition:background .4s}
+#climb.falling{background:#1A0D0B}
+#climb.shaking{animation:qshake .5s}
+@keyframes qshake{0%,100%{transform:none}20%{transform:translate(-5px,3px)}40%{transform:translate(5px,-3px)}60%{transform:translate(-4px,-2px)}80%{transform:translate(3px,3px)}}
+.climb-head{text-align:center;padding:34px 0 14px;flex-shrink:0;min-height:27vh;display:flex;flex-direction:column;justify-content:center}
+.climb-title{font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--t-faint);margin-bottom:6px}
+.climb-pos{font-size:68px;font-weight:800;color:var(--t-hi);line-height:1.05}
+.climb-pos .hash{color:var(--t-faint);font-weight:400;font-size:44px}
+.climb-delta{font-size:22px;font-weight:700;margin-top:8px;opacity:0;transition:opacity .3s}
+.climb-delta.show{opacity:1}
+.climb-delta.up{color:var(--ok-g)}
+.climb-delta.down{color:var(--bad-g)}
+.stream-wrap{flex:1;position:relative;overflow:hidden;min-height:0;mask-image:linear-gradient(to bottom,transparent,black 12%,black 88%,transparent);-webkit-mask-image:linear-gradient(to bottom,transparent,black 12%,black 88%,transparent)}
+.stream{position:absolute;left:0;right:0;top:0}
+.chip{display:flex;align-items:center;gap:10px;padding:8px 26px;height:46px}
+.chip .av{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:rgba(255,255,255,.85);flex-shrink:0}
+.chip .nm{font-size:13px;color:var(--t-low);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip .sc{font-size:12px;color:var(--t-faint)}
+.you-chip{position:absolute;left:14px;right:14px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:10px;padding:11px 16px;background:var(--gold-dim);border:1.5px solid var(--gold);border-radius:14px;z-index:5;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.you-chip .av{width:34px;height:34px;border-radius:50%;background:var(--gold);color:var(--bg-screen);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800}
+.you-chip .nm{font-size:14px;font-weight:600;color:var(--gold)}
+.you-chip .sc{margin-left:auto;font-size:14px;font-weight:600;color:var(--gold)}
+.climb-foot{text-align:center;padding:10px 0 18px;font-size:11px;color:var(--t-faint);flex-shrink:0}
+
+
+#reveal{padding:0;overflow:hidden}
+.reveal-act{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;opacity:0;transition:opacity .6s}
+.reveal-act.on{display:flex;opacity:1}
+.reveal-act.fading{opacity:0}
+#actStats .tally{width:100%;max-width:340px;display:flex;flex-direction:column;gap:9px}
+.tally-row{display:flex;justify-content:space-between;font-size:15px;padding:13px 18px;background:rgba(255,255,255,.05);border-radius:11px;opacity:0;transform:translateY(10px);transition:opacity .35s,transform .35s}
+.tally-row.in{opacity:1;transform:none}
+.tally-row .tl{color:var(--t-low)} .tally-row .tv{font-weight:700;color:var(--t-hi)}
+#actCard{justify-content:center;gap:6px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.share-card{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:4px 20px 0}
+.sc-label{font-size:16px;letter-spacing:.05em;text-transform:uppercase;color:var(--t-mid)}
+.sc-big{font-size:64px;font-weight:800;color:var(--gold);line-height:.95}
+.sc-big.loss{font-size:72px}
+.sc-big.landed{animation:landbounce .3s cubic-bezier(.2,.9,.3,1.4)}
+.sc-final{font-size:15px;color:var(--t-mid);line-height:1.55} .sc-final b{color:var(--t-hi)}
+.sc-brain{font-size:15px;color:var(--t-mid)} .sc-brain b{color:var(--gold)}
+.scroll-hint{display:none}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
+.extras{width:100%;display:flex;flex-direction:column;align-items:center;gap:8px;padding:2px 20px 12px}
+.split-line{font-size:12px;color:var(--t-low);text-align:center;line-height:1.6}
+
+/* wager */
+#wager{align-items:center;justify-content:center;padding:22px;gap:14px}
+.closer-icon{font-size:38px}
+.closer-title{font-size:22px;font-weight:600}
+.closer-sub{font-size:12.5px;color:var(--t-low);text-align:center;line-height:1.65}
+.cur-score{font-size:14px;color:var(--t-mid)}
+.cur-score b{color:var(--gold)}
+.wagers{display:flex;flex-direction:column;gap:11px;width:100%;margin-top:6px}
+.wager-card{border-radius:14px;padding:15px;text-align:center;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);transition:transform .1s}
+.wager-card:active{transform:scale(.97)}
+.wager-card .wt{font-size:15px;font-weight:600;margin-bottom:2px}
+.wager-card .ws{font-size:11.5px;color:var(--t-low)}
+.wager-card.hot{border-color:var(--gold);background:var(--gold-dim)}
+.wager-card.hot .wt{color:var(--gold)}
+
+/* reveal */
+#reveal{align-items:center;justify-content:center;padding:22px;gap:5px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#reveal.sentit-mode{justify-content:flex-start;padding-top:6vh;gap:4px}
+#reveal.sentit-mode .pct-big{font-size:62px}
+#reveal.sentit-mode .pct-big.loss{font-size:76px}
+#reveal.sentit-mode .pct-label{font-size:19px;color:var(--t-mid)}
+#reveal.sentit-mode .final-line{font-size:14px}
+.brainrow{font-size:16px;margin-top:8px;display:flex;align-items:center;gap:7px}
+.brainrow b{color:var(--gold)}
+.tally{width:100%;max-width:320px;display:flex;flex-direction:column;gap:7px}
+.tally-row{display:flex;justify-content:space-between;font-size:13px;padding:8px 14px;background:rgba(255,255,255,.05);border-radius:9px;opacity:0;transform:translateY(8px);transition:opacity .3s,transform .3s}
+.tally-row.in{opacity:1;transform:none}
+.tally-row .tl{color:var(--t-low)}
+.tally-row .tv{font-weight:600}
+.pct-label{font-size:12px;color:var(--t-faint);letter-spacing:.12em;text-transform:uppercase;margin-top:10px}
+.pct-big{font-size:56px;font-weight:700;color:var(--gold);line-height:1}
+.pct-big.landed{animation:landbounce .3s cubic-bezier(.2,.9,.3,1.4)}
+@keyframes landbounce{0%{transform:scale(1.18)}100%{transform:scale(1)}}
+.final-line{font-size:14px;color:var(--t-mid);margin-top:4px;text-align:center;line-height:1.6}
+.final-line b{color:var(--t-hi)}
+.mini-board{display:grid;grid-template-columns:repeat(3,19px);gap:4px;margin:2px 0}
+.mb{width:19px;height:19px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;background:rgba(255,255,255,.07)}
+.mb.ok{background:var(--green);color:#fff}
+.mb.x{background:#8A3232;color:#fff}
+.mb.mult{box-shadow:0 0 0 2px var(--gold)}
+.badges{display:flex;gap:7px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+.bdg{font-size:10px;padding:4px 11px;border-radius:12px}
+.bdg.gold{background:var(--gold-dim);color:var(--gold);border:1px solid var(--gold-bd)}
+.bdg.teal{background:rgba(93,202,165,.12);color:var(--ok-g);border:1px solid rgba(93,202,165,.35)}
+.bdg.red{background:rgba(240,149,149,.1);color:var(--bad-g);border:1px solid rgba(240,149,149,.3)}
+.again-btn{background:var(--gold);color:var(--bg-screen);font-size:13px;font-weight:600;border-radius:12px;padding:11px 32px;margin-top:8px;margin-bottom:14px}
+.reveal-streak{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--gold);margin-top:4px}
+</style>
+</head>
+<body>
+<div id="app">
+<button class="mute-btn" id="muteBtn" onclick="toggleMute()">SOUND ON</button>
+
+<div class="screen show" id="landing">
+  <div class="logo-tile">?</div>
+  <div class="land-date" id="landDate"></div>
+  <div class="land-tag">15 tiles. You pick 10.<br>Then everyone faces The Closer.</div>
+  <div class="live-line"><b class="num" id="liveCount">31,204</b> players have finished today's board</div>
+  <div class="streak-pill">&#128293; 12-day streak</div>
+  <button class="play-btn" onclick="startGame('A')">Board A &middot; News-heavy</button>
+  <button class="play-btn" style="background:transparent;border:1.5px solid var(--gold);color:var(--gold);margin-top:0" onclick="startGame('B')">Board B &middot; Classic</button>
+  <button class="play-btn" style="background:transparent;border:1.5px solid #D4478F;color:#E86AA6;margin-top:0" onclick="startGame('C')">Board C &middot; House Style</button>
+  <div class="proto-note">Climb prototype v12 — simulated players, client-side everything. Production is server-authoritative.</div>
+</div>
+
+<div class="screen" id="board">
+  <div class="topbar">
+    <span class="tb-l" id="pickLabel">Pick 1 of 10</span>
+    <div class="tb-r"><span class="tb-pos num" id="boardPos"></span><span class="tb-score num" id="boardScore">0</span></div>
+  </div>
+  <div id="board-wrap"><div class="grid" id="grid"></div></div>
+  <div class="legend">Green 100 &middot; Blue 250 &middot; Black 500 &middot; &#128293; from the news &middot; 3 hidden multipliers</div>
+</div>
+
+<div class="screen" id="mult">
+  <div class="mult-burst" id="multBurst">3X</div>
+  <div class="mult-label">Multiplier found</div>
+  <div class="mult-sub" id="multSub"></div>
+</div>
+
+<div class="screen" id="question">
+  <div class="topbar">
+    <span class="tb-l" id="qLabel">Q1</span>
+    <div class="tb-r"><span class="tb-pos num" id="qPos"></span><span class="tb-score num" id="qScore">0</span></div>
+  </div>
+  <div class="stake-bar" id="stakeBar" style="display:none"><span class="sl" id="stakeL"></span><span class="sv num" id="stakeV"></span></div>
+  <div class="q-main">
+    <div class="timer-track"><div class="timer-fill" id="timerFill"></div></div>
+    <div class="closer-badge" id="closerBadge" style="display:none">The Closer &middot; Everyone gets this one</div>
+    <div class="q-cat" id="qCat"></div>
+    <div class="q-text" id="qText"></div>
+    <div class="answers" id="answers"></div>
+  </div>
+  <div class="vignette" id="vignette"></div>
+</div>
+
+<!-- THE CLIMB -->
+<div class="screen" id="climb">
+  <div class="climb-head">
+    <div class="climb-title" id="climbTitle">You're climbing</div>
+    <div class="climb-pos num"><span class="hash">#</span><span id="climbPos">8,412</span></div>
+    <div class="climb-delta num" id="climbDelta"></div>
+  </div>
+  <div class="stream-wrap">
+    <div class="stream" id="stream"></div>
+    <div class="you-chip"><div class="av">YOU</div><span class="nm">You</span><span class="sc num" id="youScore"></span></div>
+  </div>
+  <div class="climb-foot num" id="climbFoot"></div>
+</div>
+
+<div class="screen" id="wager">
+  <div class="closer-icon">&#127919;</div>
+  <div class="closer-title">The Closer</div>
+  <div class="closer-sub">One final question. Same for every player<br>on Earth today. Choose your wager<br>before you see it.</div>
+  <div class="cur-score">Your score: <b class="num" id="wagerScore">0</b> &middot; <span class="num" id="wagerPos"></span></div>
+  <div class="wagers">
+    <button class="wager-card" onclick="chooseWager('safe')"><div class="wt">Play it safe</div><div class="ws">Wager nothing. Keep what you have.</div></button>
+    <button class="wager-card" onclick="chooseWager('press')"><div class="wt">Press</div><div class="ws num" id="pressAmt"></div></button>
+    <button class="wager-card hot" onclick="chooseWager('send')"><div class="wt">Send it</div><div class="ws num" id="sendAmt"></div></button>
+  </div>
+</div>
+
+<div class="screen" id="reveal">
+  <div class="reveal-act" id="actStats"><div class="tally" id="tally"></div></div>
+  <div class="reveal-act" id="actCard">
+    <div class="share-card">
+      <div class="sc-label" id="pctLabel">Today you finished in the</div>
+      <div class="sc-big num" id="pctBig"></div>
+      <div class="sc-final num" id="finalLine"></div>
+      <div class="sc-brain num" id="brainLine"></div>
+    </div>
+    <div class="scroll-hint">scroll for your board &amp; badges &#8595;</div>
+    <div class="extras">
+      <div class="mini-board" id="miniBoard"></div>
+      <div class="split-line num" id="splitLine"></div>
+      <div class="badges" id="badgeRow"></div>
+      <div class="reveal-streak" id="revealStreak">&#128293; 13-day streak</div>
+      <button class="again-btn" id="againBtn" onclick="location.reload()">Play again (prototype)</button>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<script>
+/* ---------- DATA ---------- */
+const SETS={
+A:{
+ questions:[
+  {tier:100,cat:'Entertainment',cur:true,q:"Which 2024 movie musical starred Ariana Grande as Glinda?",opts:["Wicked","Mean Girls","The Color Purple","Mamma Mia!"],c:0},
+  {tier:100,cat:'Sports',cur:true,q:"Which team won Super Bowl LIX in February 2025?",opts:["Kansas City Chiefs","Philadelphia Eagles","San Francisco 49ers","Baltimore Ravens"],c:1},
+  {tier:100,cat:'Science & Tech',q:"NASA's rovers Perseverance and Curiosity explore which planet?",opts:["Venus","Mercury","Mars","Jupiter"],c:2},
+  {tier:100,cat:'Pop Culture',q:"Which artist's Eras Tour became the highest-grossing concert tour in history?",opts:["Beyonc\u00E9","Ed Sheeran","Coldplay","Taylor Swift"],c:3},
+  {tier:100,cat:'Entertainment',q:"Which streaming service is home to \u201CStranger Things\u201D?",opts:["Netflix","Hulu","Max","Disney+"],c:0},
+  {tier:100,cat:'Pop Culture',q:"Which social platform is famous for short dance-trend videos?",opts:["Pinterest","TikTok","LinkedIn","Reddit"],c:1},
+  {tier:250,cat:'Sports',q:"Caitlin Clark set the NCAA all-time scoring record playing for which school?",opts:["UConn","LSU","Iowa","Stanford"],c:2},
+  {tier:250,cat:'Entertainment',q:"Whose film \u201COppenheimer\u201D won Best Picture at the 2024 Oscars?",opts:["Denis Villeneuve","Greta Gerwig","Martin Scorsese","Christopher Nolan"],c:3},
+  {tier:250,cat:'Pop Culture',cur:true,q:"Which band announced a reunion tour after 15 years of famous sibling feuding?",opts:["Oasis","The White Stripes","One Direction","NSYNC"],c:0},
+  {tier:250,cat:'Science & Tech',cur:true,q:"Which chipmaker's AI boom briefly made it the world's most valuable company?",opts:["Intel","Nvidia","AMD","Qualcomm"],c:1},
+  {tier:250,cat:'Sports',q:"Which city hosts the 2028 Summer Olympics?",opts:["Brisbane","Tokyo","Los Angeles","Paris"],c:2},
+  {tier:250,cat:'Entertainment',cur:true,q:"Which Apple TV+ series about \u201Csevered\u201D office workers returned for season 2 in 2025?",opts:["Silo","Shrinking","Ted Lasso","Severance"],c:3},
+  {tier:500,cat:'Science & Tech',q:"Voyager 1, the farthest human-made object, launched in which decade?",opts:["1970s","1960s","1980s","1990s"],c:0},
+  {tier:500,cat:'Pop Culture',q:"The word \u201Cmeme\u201D was coined in 1976 by which scientist?",opts:["Carl Sagan","Richard Dawkins","Stephen Hawking","Noam Chomsky"],c:1},
+  {tier:500,cat:'Sports',q:"Which country hosted the first FIFA World Cup in 1930?",opts:["Brazil","Italy","Uruguay","Argentina"],c:2}
+ ],
+ closer:{cat:'The Closer',cur:true,q:"Grand Theft Auto VI, one of the most anticipated games ever, is set in a fictional version of which state?",opts:["California","Nevada","Texas","Florida"],c:3}
+},
+B:{
+ questions:[
+  {tier:100,cat:'Life',q:"Which pastry is famous for its crescent shape?",opts:["Croissant","Baguette","Brioche","\u00C9clair"],c:0},
+  {tier:100,cat:'History & Places',q:"The Eiffel Tower stands in which city?",opts:["London","Paris","Rome","Madrid"],c:1},
+  {tier:100,cat:'Pop Culture',q:"Which family's reality show ran 20 seasons before moving to Hulu?",opts:["The Osbournes","The Chrisleys","The Kardashians","The Duggars"],c:2},
+  {tier:100,cat:'Business & Gov',q:"Which company runs the Prime delivery service?",opts:["Walmart","Target","Costco","Amazon"],c:3},
+  {tier:100,cat:'Life',q:"Guacamole is made primarily from which fruit?",opts:["Avocado","Tomato","Lime","Mango"],c:0},
+  {tier:100,cat:'History & Places',q:"Which US landmark features four presidents carved in stone?",opts:["Gateway Arch","Mount Rushmore","Washington Monument","Statue of Liberty"],c:1},
+  {tier:250,cat:'Business & Gov',q:"Which coffee chain introduced the Pumpkin Spice Latte?",opts:["Dunkin'","Peet's","Starbucks","Tim Hortons"],c:2},
+  {tier:250,cat:'Pop Culture',cur:true,q:"Which video game icon celebrated a 40th anniversary with Nintendo in 2025?",opts:["Sonic","Link","Pikachu","Mario"],c:3},
+  {tier:250,cat:'History & Places',q:"Which ancient city was buried by Mount Vesuvius in 79 AD?",opts:["Pompeii","Athens","Carthage","Troy"],c:0},
+  {tier:250,cat:'Life',q:"What is the base spirit in a classic Negroni?",opts:["Vodka","Gin","Rum","Tequila"],c:1},
+  {tier:250,cat:'Business & Gov',cur:true,q:"Which automaker's angular stainless-steel pickup divided the internet?",opts:["Rivian","Ford","Tesla","GM"],c:2},
+  {tier:250,cat:'Pop Culture',q:"Which awards show hands out the Moon Person trophy?",opts:["The Grammys","The AMAs","BET Awards","MTV VMAs"],c:3},
+  {tier:500,cat:'History & Places',q:"History's shortest war, under 40 minutes, involved Britain and which sultanate?",opts:["Zanzibar","Oman","Brunei","Johor"],c:0},
+  {tier:500,cat:'Life',q:"Champagne's bubbles form during which stage of production?",opts:["The first press","Second fermentation in the bottle","Barrel aging","Cold filtering"],c:1},
+  {tier:500,cat:'Business & Gov',q:"Which company was originally founded under the name \u201CCadabra\u201D?",opts:["eBay","Google","Amazon","Yahoo"],c:2}
+ ],
+ closer:{cat:'The Closer',q:"The Mona Lisa has her own mailbox at the Louvre because she receives so much of what?",opts:["Tax correspondence","Art criticism","Restoration requests","Love letters"],c:3}
+}
+,
+C:{
+ questions:[
+  {tier:100,cat:'Life',style:'straight',q:"Which citrus fruit is traditionally used to garnish a gin and tonic?",opts:["Lemon","Lime","Orange","Grapefruit"],c:1},
+  {tier:100,cat:'Science & Tech',style:'twist',q:"This planet and a chocolate bar share the same name.",opts:["Mars","Saturn","Neptune","Venus"],c:0},
+  {tier:100,cat:'Entertainment',style:'straight',q:"Which wizard attends Hogwarts School in the book series?",opts:["Gandalf","Merlin","Harry Potter","Frodo"],c:2},
+  {tier:100,cat:'Pop Culture',style:'twist',q:"This breakfast meat shares its name with unwanted email.",opts:["Bacon","Spam","Sausage","Ham"],c:1},
+  {tier:100,cat:'Sports',style:'straight',q:"In which sport would you perform a slam dunk?",opts:["Volleyball","Tennis","Basketball","Hockey"],c:2},
+  {tier:100,cat:'History & Places',style:'twist',q:"This 'eternal' European capital is also a type of numeral.",opts:["Athens","Rome","Cairo","Paris"],c:1},
+  {tier:250,cat:'Science & Tech',style:'connection',q:"A clock, a hurricane, and a debate all have one of these at their calm center.",opts:["A hand","An eye","A face","A core"],c:1},
+  {tier:250,cat:'Entertainment',style:'twist',q:"This Oscar-winning film about dreams shares its name with what architects draw.",opts:["Inception","Interstellar","Blueprint","Tenet"],c:0},
+  {tier:250,cat:'Life',style:'connection',q:"Champagne, a tennis court, and a wedding all feature this bubbly-sounding word.",opts:["Toast","Love","Flute","Match"],c:1},
+  {tier:250,cat:'Pop Culture',style:'straight',cur:true,q:"Which artist headlined the 2025 Super Bowl halftime show?",opts:["Usher","Rihanna","Kendrick Lamar","The Weeknd"],c:2},
+  {tier:250,cat:'Business & Gov',style:'twist',q:"This tech giant shares its name with a river and a rainforest.",opts:["Amazon","Apple","Oracle","Meta"],c:0},
+  {tier:250,cat:'Sports',style:'connection',q:"Boxing, baseball, and a wristwatch all rely on these to keep going.",opts:["Rounds","Gloves","Hands","Bells"],c:2},
+  {tier:500,cat:'History & Places',style:'connection',q:"This country is home to fjords, a peace prize, and the word 'ski.'",opts:["Sweden","Norway","Finland","Denmark"],c:1},
+  {tier:500,cat:'Science & Tech',style:'twist',q:"Named for a Roman god of the sea, this is also the eighth planet.",opts:["Uranus","Saturn","Neptune","Pluto"],c:2},
+  {tier:500,cat:'Entertainment',style:'connection',q:"A film franchise, a computer OS, and an apple variety all share this 'gala' relative.",opts:["Fuji","McIntosh","Empire","Gala"],c:1}
+ ],
+ closer:{cat:'The Closer',style:'connection',q:"A poker player, a magician, and a politician might all be accused of keeping one of these up their sleeve.",opts:["Ace","Trick","Card","Secret"],c:0}
+}};
+let QUESTIONS=SETS.A.questions, CLOSER=SETS.A.closer;
+const NAMES=["quiztina","brainiac_ben","sofia.k","triviaTitan","mike_d","lulu88","factfindr","jjmoss","the_prof","daily_dana","kwizzy","ohioan42","nightowl","gg_marie","stackz","tomcat","riddle_me","ava_r","big_brain_energy","cleo","dmitri_k","quizzo","sarah.beth","the_closer_fan","matt_h","juno","tricky_nick","elle","wagerqueen","bradley","sipp","chai_lover","ken_j","pixel_pat","rae","vinny_two_times","astro_amy","doc_holliday","zed","marge"];
+const HUES=[210,280,340,25,160,45,190,310,95,0];
+
+const T={dealStag:30,gasp:200,burst:450,freeze:150,wrongRevealDelay:400,verdictHold:1400,closerHold:1000,spin:4000};
+
+/* ---------- STATE ---------- */
+let lastCC=0;
+let mults={},picked=0,score=0,curTile=null,curMult=1,timerId=null,timerStart=0,timerDur=12,answered=false;
+let results={},closerMode=false,wagerChoice=null,stake=0,preCloser=0,found3x=false,foundAnyMult=false;
+let totalToday=31204+Math.floor(Math.random()*900);
+let myPos=null,lastPos=null,posDrift=null;
+
+/* ---------- AUDIO ---------- */
+let AC=null,muted=false;
+function ac(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC}
+function toggleMute(){muted=!muted;document.getElementById('muteBtn').textContent=muted?'SOUND OFF':'SOUND ON'}
+function tone(f,dur,type='sine',vol=.15,when=0,slide=0){if(muted)return;const c=ac(),o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.setValueAtTime(f,c.currentTime+when);if(slide)o.frequency.exponentialRampToValueAtTime(slide,c.currentTime+when+dur);g.gain.setValueAtTime(vol,c.currentTime+when);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+when+dur);o.connect(g);g.connect(c.destination);o.start(c.currentTime+when);o.stop(c.currentTime+when+dur+.05)}
+const sfx={
+ thump:()=>tone(90,.12,'sine',.22),
+ snap:()=>{tone(1400,.04,'square',.07);tone(300,.08,'sine',.15,.01)},
+ sting:()=>{[523,659,784,1047].forEach((f,i)=>tone(f,.25,'triangle',.14,i*.07))},
+ tick:()=>tone(900,.03,'square',.05),
+ hotTick:()=>tone(1100,.03,'square',.08),
+ lock:()=>tone(500,.06,'square',.1),
+ good:()=>{[523,659,784].forEach((f,i)=>tone(f,.35,'triangle',.13,i*.02))},
+ badd:()=>tone(140,.3,'sine',.2,0,90),
+ roll:()=>tone(1200,.02,'square',.04),
+ spinTick:()=>tone(1000,.025,'square',.06),
+ brass:()=>{[392,494,587,784].forEach((f,i)=>tone(f,.5,'sawtooth',.08,i*.01))},
+ streak:()=>tone(600,.2,'triangle',.15,0,900),
+ drum:()=>tone(70,.25,'sine',.18),
+ clink:()=>tone(1700+Math.random()*500,.06,'triangle',.1),
+ drain:()=>{[900,700,520,380,260].forEach((fq,i)=>tone(fq,.14,'sine',.09,i*.09))},
+ climbTick:(p)=>tone(700+p*700,.03,'square',.07),
+ slipTick:()=>tone(420,.04,'sine',.06,0,300),
+ land:()=>{tone(120,.15,'sine',.25);[659,784,988].forEach((f,i)=>tone(f,.3,'triangle',.1,.06+i*.02))},
+ slotWin:()=>{
+  const run=[523,659,784,1047,1319,1568,2093];
+  run.forEach((fq,i)=>tone(fq,.18,'triangle',.13,i*.055));
+  run.forEach((fq,i)=>tone(fq,.14,'triangle',.08,.44+i*.045));
+  tone(110,.35,'sine',.24,0);
+  tone(2093,.5,'triangle',.1,.85);
+ }
+};
+
+/* ---------- HELPERS ---------- */
+const $=id=>document.getElementById(id);
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('show'));$(id).classList.add('show')}
+function fmt(n){return n.toLocaleString('en-US')}
+function catColor(c){return c==='Entertainment'?'#B05BC4':c==='Sports'?'#D4703A':c==='Science & Tech'?'#378ADD':c==='Pop Culture'?'#D4478F':c==='History & Places'?'#A0764B':c==='Business & Gov'?'#6B7FA3':'#1D9E75'}
+let worldMedian=3200,worldSpread=1400;
+function pctAbove(s){return Math.max(.5,Math.min(99,100/(1+Math.exp((s-worldMedian)/worldSpread))))}
+function posForScore(s){return Math.max(1,Math.round(totalToday*pctAbove(s)/100))}
+function randName(){return NAMES[Math.floor(Math.random()*NAMES.length)]}
+function randHue(){return HUES[Math.floor(Math.random()*HUES.length)]}
+
+$('landDate').textContent=new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
+$('liveCount').textContent=fmt(totalToday);
+
+/* ---------- SETUP ---------- */
+function seedMultipliers(){
+ const greens=[],blues=[],hard=[];
+ QUESTIONS.forEach((q,i)=>{if(q.tier===100)greens.push(i);else if(q.tier===250){blues.push(i);hard.push(i)}else hard.push(i)});
+ const pick=a=>a[Math.floor(Math.random()*a.length)];
+ mults={};const g2=pick(greens);mults[g2]=2;
+ let b2=pick(blues);while(mults[b2]!==undefined)b2=pick(blues);mults[b2]=2;
+ let h3=pick(hard);while(mults[h3]!==undefined)h3=pick(hard);mults[h3]=3;
+}
+function startGame(setKey){
+ QUESTIONS=SETS[setKey||'A'].questions;CLOSER=SETS[setKey||'A'].closer;
+ ac();seedMultipliers();picked=0;score=0;results={};found3x=false;foundAnyMult=false;
+ worldMedian=2500+Math.round(Math.random()*2100);   // some days the world is sharp
+ worldSpread=1100+Math.round(Math.random()*800);
+ myPos=posForScore(0);lastPos=myPos;
+ startDrift();
+ show('board');buildBoard();
+}
+/* world keeps finishing — position drifts down slowly while you idle */
+function startDrift(){
+ if(posDrift)clearInterval(posDrift);
+ posDrift=setInterval(()=>{
+  // occasional surge: a wave of players just finished
+  if(Math.random()<.22){totalToday+=Math.floor(180+Math.random()*520);sfx.tick()}
+  else totalToday+=Math.floor(2+Math.random()*6);
+  const newPos=posForScore(score);
+  if(newPos!==myPos){myPos=newPos;updatePosDisplays()}
+ },2000);
+}
+function updatePosDisplays(){
+ const s='#'+fmt(myPos);
+ $('boardPos').innerHTML='<span class="hash">#</span>'+fmt(myPos);
+ $('qPos').innerHTML='<span class="hash">#</span>'+fmt(myPos);
+}
+
+function buildBoard(){
+ const g=$('grid');g.innerHTML='';
+ const order=[0,6,12,1,7,2,8,13,3,9,4,10,14,5,11];
+ order.forEach((qi,slot)=>{
+  const q=QUESTIONS[qi];
+  const t=document.createElement('button');
+  t.className='tile t'+q.tier;t.dataset.qi=qi;
+  t.innerHTML='<span class="pts">'+q.tier+'</span><span class="cat">'+q.cat+'</span>'+(q.cur?'<span class="flame">\uD83D\uDD25</span>':'');
+  t.onclick=()=>pickTile(qi);
+  g.appendChild(t);
+  setTimeout(()=>{t.classList.add('deal-anim');sfx.thump()},slot*T.dealStag);
+ });
+ updateBoardHUD();updatePosDisplays();
+}
+function updateBoardHUD(){
+ $('pickLabel').textContent=picked<10?('Pick '+(picked+1)+' of 10'):'Board complete';
+ $('boardScore').textContent=fmt(score);
+}
+function pickTile(qi){
+ if(picked>=10||results[qi]!==undefined)return;
+ sfx.snap();curTile=qi;curMult=mults[qi]||1;
+ if(curMult>1){foundAnyMult=true;if(curMult===3)found3x=true;showMult()}else openQuestion();
+}
+function showMult(){
+ show('mult');
+ const b=$('multBurst');b.classList.remove('pop');b.textContent=curMult+'X';
+ $('multSub').textContent='Every point on this question counts '+(curMult===3?'triple':'double')+". Don't waste it.";
+ setTimeout(()=>{b.classList.add('pop');sfx.sting()},T.gasp);
+ setTimeout(openQuestion,T.gasp+T.burst+900);
+}
+
+/* ---------- QUESTION ---------- */
+function openQuestion(){
+ closerMode=false;answered=false;timerDur=12;
+ show('question');
+ $('stakeBar').style.display='none';$('closerBadge').style.display='none';
+ $('qLabel').textContent='Q'+(picked+1)+(curMult>1?' \u00B7 '+curMult+'X':'');
+ $('qScore').textContent=fmt(score);
+ updatePosDisplays();
+ renderQ(QUESTIONS[curTile]);startTimer();
+}
+function renderQ(q){
+ $('qCat').textContent=q.cat;$('qCat').style.background=catColor(q.cat);
+ $('qText').textContent=q.q;
+ const box=$('answers');box.innerHTML='';
+ q.opts.forEach((o,i)=>{
+  const b=document.createElement('button');b.className='ans';b.textContent=o;
+  b.onclick=()=>answer(i,b);box.appendChild(b);
+ });
+}
+function startTimer(){
+ timerStart=performance.now();
+ $('vignette').classList.remove('hot');
+ cancelAnimationFrame(timerId);
+ let lastTick=0;
+ const step=(now)=>{
+  const el=(now-timerStart)/1000,rem=timerDur-el;
+  $('timerFill').style.width=Math.max(0,rem/timerDur*100)+'%';
+  if(rem<5&&rem>0){if(now-lastTick>(rem<3?250:450)){(rem<3?sfx.hotTick:sfx.tick)();lastTick=now}}
+  if(rem<3)$('vignette').classList.add('hot');
+  if(rem<=0){if(!answered)answer(-1,null);return}
+  if(!answered)timerId=requestAnimationFrame(step);
+ };
+ timerId=requestAnimationFrame(step);
+}
+function answer(idx,btn){
+ if(answered)return;answered=true;cancelAnimationFrame(timerId);
+ sfx.lock();
+ const elapsed=(performance.now()-timerStart)/1000;
+ setTimeout(()=>resolveVerdict(idx,elapsed),T.freeze);
+}
+function resolveVerdict(idx,elapsed){
+ const q=closerMode?CLOSER:QUESTIONS[curTile];
+ const correct=idx===q.c;
+ const btns=[...document.querySelectorAll('#answers .ans')];
+ if(closerMode){resolveCloser(q,idx,btns,correct);return}
+ let delta=0;
+ if(correct){
+  const grace=2,sf=elapsed<=grace?1:Math.max(0,(timerDur-elapsed)/10);
+  const base=q.tier,bonus=Math.round(base*.5*sf);
+  delta=(base+bonus)*curMult;
+  btns[idx].classList.add('correct');
+  btns[idx].innerHTML+='<span class="math">'+base+' base + '+bonus+' speed'+(curMult>1?' \u00D7 '+curMult:'')+' = +'+fmt(delta)+'</span>';
+  sfx.good();
+ }else{
+  if(idx>=0)btns[idx].classList.add('wrong');
+  sfx.badd();
+  setTimeout(()=>btns[q.c].classList.add('correct'),T.wrongRevealDelay);
+ }
+ score+=delta;
+ results[curTile]={ok:correct,mult:curMult>1};
+ picked++;
+ lastPos=myPos;
+ if(!correct){
+  // you stood still for 12 seconds — the world didn't
+  let guard=0;
+  do{ totalToday+=Math.floor(320+Math.random()*560); myPos=posForScore(score); guard++; }
+  while((myPos-lastPos)<40 && guard<6);
+  if(myPos-lastPos<40) myPos=lastPos+40+Math.floor(Math.random()*60);
+ } else {
+  myPos=posForScore(score);
+ }
+ setTimeout(()=>runClimb(correct,()=>{
+  if(picked>=10)openWager();else{show('board');stampBoard()}
+ }),T.verdictHold);
+}
+function stampBoard(){
+ document.querySelectorAll('.tile').forEach(t=>{
+  const qi=+t.dataset.qi;
+  if(results[qi]!==undefined&&!t.classList.contains('done')){
+   t.classList.add('done');
+   const s=document.createElement('span');s.className='stamp '+(results[qi].ok?'ok':'x');s.textContent=results[qi].ok?'\u2713':'\u2715';
+   t.appendChild(s);
+  }
+  if(picked>=10&&results[+t.dataset.qi]===undefined)t.classList.add('locked');
+ });
+ updateBoardHUD();updatePosDisplays();
+}
+
+/* ---------- THE CLIMB ---------- */
+let climbRAF=null;
+function runClimb(gained,done,dramatic){
+ const from=lastPos,to=myPos;
+ const delta=from-to; // positive = climbed
+ // tiny moves: skip ceremony
+ if(delta>0&&delta<25&&!dramatic){done();return}   // tiny gains skip; losses always show
+ show('climb');
+ const up=delta>0;
+ const el=$('climb');el.classList.remove('falling','shaking');
+ if(dramatic&&!up){el.classList.add('falling');setTimeout(()=>el.classList.add('shaking'),100);sfx.drum();tone(60,.8,'sine',.25,0,35)}
+ $('climbTitle').textContent=up?"You're climbing":"You're slipping";
+ $('climbTitle').style.color=up?'var(--t-faint)':'rgba(240,149,149,.6)';
+ $('youScore').textContent=fmt(score)+' pts';
+ const d=$('climbDelta');d.className='climb-delta num';d.textContent='';
+ const stream=$('stream');stream.innerHTML='';
+ const chipH=46;
+ // AHEAD chips: players still above you at the landing (climbs only)
+ const aheadN=up?4:0;
+ for(let a=0;a<aheadN;a++){
+  const c=document.createElement('div');c.className='chip';
+  const hue=randHue();
+  const aScore=score+120+Math.round(Math.random()*900)+(aheadN-a)*160;
+  c.innerHTML='<div class="av" style="background:hsl('+hue+',35%,32%)">'+randName().slice(0,2).toUpperCase()+'</div><span class="nm">'+randName()+'</span><span class="sc num">'+fmt(aScore)+'</span>';
+  stream.appendChild(c);
+ }
+ // build stream chips (the ones you pass)
+ const count=Math.min(34,Math.max(10,Math.round(Math.abs(delta)/28)));
+ for(let i=0;i<count;i++){
+  const c=document.createElement('div');c.className='chip';
+  const hue=randHue();
+  const passScore=up? (score-40-Math.round(Math.random()*700)) : (score+40+Math.round(Math.random()*700));
+  c.innerHTML='<div class="av" style="background:hsl('+hue+',35%,32%)">'+randName().slice(0,2).toUpperCase()+'</div><span class="nm">'+randName()+'</span><span class="sc num">'+fmt(Math.max(0,passScore))+'</span>';
+  stream.appendChild(c);
+ }
+ const streamH=(count+aheadN)*chipH;
+ const wrapH=$('stream').parentElement.clientHeight;
+ // duration scales with distance
+ const dur=dramatic&&!up?Math.min(2200,700+Math.abs(delta)*0.7):(up?Math.min(3200,1300+Math.abs(delta)*1.2):Math.min(1900,900+Math.abs(delta)*1.0));
+ const start=performance.now();
+ let lastTickT=0;
+ const posEl=$('climbPos');
+ const startY=up? -streamH+wrapH*0.5 : wrapH*0.5;
+ const endY=up? (wrapH*0.5 - aheadN*chipH - chipH*0.2) : -streamH+wrapH*0.5;
+ stream.style.transform='translateY('+startY+'px)';
+ // non-monotonic progress: surge, stall, pull-back, surge — the reel
+ function climbProgress(p){
+  const e=1-Math.pow(1-p,2.2);
+  const dip=Math.max(0,Math.sin(p*Math.PI*3))*0.07*(1-p*0.8);
+  return Math.min(1,Math.max(0,e-dip));
+ }
+ let lastEased=0;
+ function frame(now){
+  const p=Math.min(1,(now-start)/dur);
+  const eased=(dramatic&&!up)?(1-Math.pow(1-p,2.6)):climbProgress(p);
+  stream.style.transform='translateY('+(startY+(endY-startY)*eased)+'px)';
+  posEl.textContent=fmt(Math.round(from-(from-to)*eased));
+  const retreating=up&&eased<lastEased-0.001;
+  const tickGap=up?(retreating?160:(40+220*eased)):200;
+  if(now-lastTickT>tickGap){(up?(retreating?sfx.slipTick:()=>sfx.climbTick(eased)):sfx.slipTick)();lastTickT=now}
+  lastEased=eased;
+  if(p<1){climbRAF=requestAnimationFrame(frame)}
+  else{
+   posEl.textContent=fmt(to);
+   d.classList.add('show',up?'up':'down');
+   d.textContent=up?('\u25B2 +'+fmt(delta)+' places'):(dramatic?('\u25BC You fell '+fmt(-delta)+' places'):('\u25BC '+fmt(-delta)+' players passed you'));
+   $('climbFoot').textContent=fmt(totalToday)+' players in today\u2019s board';
+   if(up){sfx.slotWin();el.classList.remove('shaking');void el.offsetWidth;el.classList.add('shaking')}else sfx.badd();
+   setTimeout(done,(up||dramatic)?2500:1600);
+  }
+ }
+ climbRAF=requestAnimationFrame(frame);
+}
+
+/* ---------- COINS ---------- */
+function coinAnte(n,per,done){
+ const host=$('question'),sb=$('stakeBar');
+ const hr=host.getBoundingClientRect(),tr=sb.getBoundingClientRect();
+ const tx=tr.left-hr.left+tr.width*0.72, ty=tr.top-hr.top+tr.height*0.4;
+ let landed=0, shown=0;
+ for(let i=0;i<n;i++){
+  setTimeout(()=>{
+   const c=document.createElement('div');c.className='coin';
+   const sx=hr.width*0.25+Math.random()*hr.width*0.5, sy=hr.height*0.86;
+   host.appendChild(c);
+   const dur=520+Math.random()*180, st=performance.now();
+   const arcX=(tx-sx)*0.5+(Math.random()*80-40);
+   (function fly(now){
+    const p=Math.min(1,(now-st)/dur), e=1-Math.pow(1-p,2);
+    const x=sx+(tx-sx)*e, y=sy+(ty-sy)*e - Math.sin(p*Math.PI)*90;
+    c.style.transform='translate('+x+'px,'+y+'px) rotate('+(p*540)+'deg)';
+    if(p<1)requestAnimationFrame(fly);
+    else{
+     c.remove();sfx.clink();landed++;
+     shown=Math.round(per*landed);
+     $('stakeV').textContent=fmt(Math.min(shown,stake))+' on the line';
+     sb.classList.remove('pulse');void sb.offsetWidth;sb.classList.add('pulse');
+     if(landed===n){$('stakeV').textContent=fmt(stake)+' on the line';setTimeout(done,220)}
+    }
+   })(performance.now());
+  },i*85);
+ }
+}
+function coinBurst(){
+ const host=$('question'),sb=$('stakeBar');
+ const hr=host.getBoundingClientRect(),tr=sb.getBoundingClientRect();
+ const sx=tr.left-hr.left+tr.width*0.72, sy=tr.top-hr.top+tr.height*0.4;
+ for(let i=0;i<12;i++){
+  const c=document.createElement('div');c.className='coin';host.appendChild(c);
+  const ang=Math.PI*(0.15+Math.random()*0.7), v=140+Math.random()*160;
+  const vx=Math.cos(ang)*v*(Math.random()<.5?-1:1), vy=-Math.sin(ang)*v-80;
+  const st=performance.now(), dur=900;
+  (function fall(now){
+   const t=(now-st)/1000, p=(now-st)/dur;
+   c.style.transform='translate('+(sx+vx*t)+'px,'+(sy+vy*t+340*t*t)+'px) rotate('+(t*720)+'deg)';
+   if(p<1)requestAnimationFrame(fall);else c.remove();
+  })(performance.now());
+  setTimeout(sfx.clink,i*55);
+ }
+}
+function coinDrain(){
+ const host=$('question'),sb=$('stakeBar');
+ const hr=host.getBoundingClientRect(),tr=sb.getBoundingClientRect();
+ const sx=tr.left-hr.left+tr.width*0.72, sy=tr.top-hr.top+tr.height*0.4;
+ sfx.drain();
+ for(let i=0;i<10;i++){
+  setTimeout(()=>{
+   const c=document.createElement('div');c.className='coin';host.appendChild(c);
+   const dx=(Math.random()*60-30), st=performance.now(), dur=800;
+   (function fall(now){
+    const t=(now-st)/1000, p=(now-st)/dur;
+    c.style.transform='translate('+(sx+dx)+'px,'+(sy+520*t*t)+'px) rotate('+(t*400)+'deg)';
+    c.style.opacity=String(1-p*0.7);
+    if(p<1)requestAnimationFrame(fall);else c.remove();
+   })(performance.now());
+  },i*70);
+ }
+}
+
+/* ---------- CLOSER ---------- */
+function openWager(){
+ preCloser=score;
+ show('wager');
+ $('wagerScore').textContent=fmt(score);
+ $('wagerPos').textContent='#'+fmt(myPos)+' right now';
+ $('pressAmt').textContent='Wager '+fmt(Math.round(score*.25))+' (25%)';
+ $('sendAmt').textContent='Wager '+fmt(Math.round(score*.5))+' (50%)';
+}
+function chooseWager(w){
+ wagerChoice=w;stake=w==='safe'?0:Math.round(score*(w==='press'?.25:.5));
+ sfx.lock();openCloser();
+}
+function openCloser(){
+ closerMode=true;answered=false;timerDur=20;
+ show('question');
+ $('qLabel').textContent='The Closer';
+ $('qScore').textContent=fmt(score);updatePosDisplays();
+ $('closerBadge').style.display='inline-flex';
+ const sb=$('stakeBar');sb.style.display='flex';sb.classList.remove('won','lost');
+ $('stakeL').textContent=wagerChoice==='send'?'\u{1F3AF} Sent it':wagerChoice==='press'?'Pressed':'Playing it safe';
+ $('stakeV').textContent=stake>0?fmt(stake)+' on the line':'Nothing wagered';
+ renderQ(CLOSER);
+ const qc=$('qCat'),qt=$('qText'),aw=$('answers');
+ [qc,qt,aw].forEach(el=>el.classList.add('q-veil'));
+ const revealQ=()=>{[qc,qt,aw].forEach(el=>el.classList.add('in'));sfx.drum();startTimer()};
+ if(stake>0){
+  $('stakeV').textContent='0 on the line';
+  const n=wagerChoice==='send'?14:8;
+  coinAnte(n,stake/n,revealQ);
+ } else {
+  setTimeout(revealQ,150);
+ }
+}
+function resolveCloser(q,idx,btns,correct){
+ const sb=$('stakeBar');
+ if(correct){
+  if(idx>=0)btns[idx].classList.add('correct');
+  score+=stake;sb.classList.add('won');
+  $('stakeL').textContent='\u2713 '+(stake>0?'Wager landed':'Safe and clean');
+  if(stake>0)coinBurst();
+  sfx.good();
+ }else{
+  if(idx>=0)btns[idx].classList.add('wrong');
+  setTimeout(()=>btns[q.c].classList.add('correct'),T.wrongRevealDelay);
+  score-=stake;sb.classList.add('lost');
+  $('stakeL').textContent=stake>0?'The Closer wins':'Safe \u2014 no harm done';
+  if(stake>0)coinDrain();
+  sfx.badd();
+ }
+ $('stakeV').textContent=fmt(preCloser)+' \u2192 '+fmt(score);
+ lastPos=myPos;myPos=posForScore(score);
+ const sentLoss=(wagerChoice!=='safe'&&score<preCloser);
+ setTimeout(()=>runClimb(score>=preCloser,startReveal,sentLoss),T.closerHold+900);
+}
+
+/* ---------- REVEAL ---------- */
+function startReveal(){
+ if(posDrift)clearInterval(posDrift);
+ show('reveal');
+ const a1=$('actStats'),a2=$('actCard');
+ a1.classList.add('on');a1.classList.remove('fading');a2.classList.remove('on');
+ const t=$('tally');t.innerHTML='';
+ const cc=Object.values(results).filter(r=>r.ok).length;lastCC=cc;
+ const events=[['Questions correct',cc+' of 10'],['Board score','+'+fmt(preCloser)]];
+ if(foundAnyMult)events.push(['Multipliers found',found3x?'including the 3X':'yes']);
+ events.push(score>preCloser?['The Closer','+'+fmt(score-preCloser)]:score<preCloser?['The Closer','\u2212'+fmt(preCloser-score)]:['The Closer','played safe']);
+ events.push(['Final score',fmt(score)]);
+ events.forEach((e,i)=>{
+  const r=document.createElement('div');r.className='tally-row';
+  r.innerHTML='<span class="tl">'+e[0]+'</span><span class="tv num">'+e[1]+'</span>';
+  t.appendChild(r);setTimeout(()=>{r.classList.add('in');sfx.roll()},350+i*340);
+ });
+ const done=350+events.length*340+1700;
+ setTimeout(()=>a1.classList.add('fading'),done);
+ setTimeout(()=>{a1.classList.remove('on','fading');a2.classList.add('on');runCard()},done+650);
+}
+function runCard(){
+ const sentLoss=(wagerChoice==='send'&&score<preCloser);
+ const big=$('pctBig'),lbl=$('pctLabel');
+ if(sentLoss){
+  lbl.textContent='I had '+fmt(preCloser)+' points. Then I';
+  big.classList.add('loss');big.textContent='SENT IT';sfx.drum();tone(60,1.1,'sine',.24,0,36);
+  setTimeout(()=>{big.classList.add('landed');finishReveal()},140);
+ }else{
+  const target=Math.max(1,Math.round(pctAbove(score)));
+  lbl.textContent='Today you finished in the';
+  let cur=Math.min(99,target+40+Math.round(Math.random()*15));
+  const start=performance.now();
+  const step=()=>{
+   const p=Math.min(1,(performance.now()-start)/T.spin);const e=1-Math.pow(1-p,3);
+   big.textContent='TOP '+Math.round(cur-(cur-target)*e)+'%';
+   if(p<1){sfx.spinTick();setTimeout(step,80+320*e)}
+   else{big.textContent='TOP '+target+'%';big.classList.add('landed');sfx.brass();finishReveal()}
+  };step();
+ }
+}
+function finishReveal(){
+ const sentLoss=(wagerChoice==='send'&&score<preCloser);
+ if(sentLoss){
+  $('finalLine').innerHTML='...and lost <b class="num">'+fmt(preCloser-score)+'</b> on The Closer<br><b class="num">'+fmt(score)+' pts</b> \u00B7 <b class="num">#'+fmt(myPos)+'</b> of '+fmt(totalToday);
+  $('brainLine').innerHTML='\u{1F9E0} <b>'+lastCC+' of 10</b> correct \u2014 the brain was never the problem';
+ }else{
+  $('finalLine').innerHTML='<b class="num">'+fmt(score)+' pts</b> \u00B7 finished <b class="num">#'+fmt(myPos)+'</b> of '+fmt(totalToday)+(found3x?' \u00B7 found the 3X':'');
+  $('brainLine').innerHTML='\u{1F9E0} <b>'+lastCC+' of 10</b> correct';
+ }
+ const mb=$('miniBoard');mb.innerHTML='';
+ const order=[0,6,12,1,7,2,8,13,3,9,4,10,14,5,11];
+ order.forEach(qi=>{const c=document.createElement('div');c.className='mb';const r=results[qi];
+  if(r){c.classList.add(r.ok?'ok':'x');c.textContent=r.ok?'\u2713':'\u2715';if(r.mult)c.classList.add('mult')}mb.appendChild(c);});
+ const safeP=28+Math.round(Math.random()*14),sendP=18+Math.round(Math.random()*14),pressP=100-safeP-sendP,surviveP=30+Math.round(Math.random()*25);
+ $('splitLine').innerHTML='Today: '+safeP+'% safe \u00B7 '+pressP+'% pressed \u00B7 '+sendP+'% sent it<br>'+surviveP+'% of senders survived'+(sentLoss?' \u2014 would you have sent it?':'');
+ const br=$('badgeRow');br.innerHTML='';
+ if(found3x)br.innerHTML+='<span class="bdg gold">\u25C6 Found the 3X</span>';
+ if(wagerChoice==='send'&&score>preCloser)br.innerHTML+='<span class="bdg teal">\u{1F3AF} Sent The Closer</span>';
+ if(wagerChoice==='send'&&score<preCloser)br.innerHTML+='<span class="bdg red">\u{1F480} The Closer claimed another one</span>';
+ if(wagerChoice==='safe')br.innerHTML+='<span class="bdg teal">Played it safe</span>';
+ sfx.streak();
+}
+</script>
+</body>
+</html>
